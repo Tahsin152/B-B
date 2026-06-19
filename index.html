@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>B&B | Gaming Studio</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.0/package/dist/xlsx.full.min.js"></script>
+    
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+    <link rel="manifest" href="manifest.json">
+    <style>
+        :root {
+            --primary: #9c27b0;
+            --bg: #0a0a0a;
+            --card: #161616;
+            --text: #ffffff;
+            --accent: #f50057;
+            --success: #00e676;
+            --warning: #ffb300;
+            --info: #00e5ff;
+        }
+
+        body { font-family: 'Segoe UI', sans-serif; background: var(--bg); color: var(--text); margin: 0; display: flex; height: 100vh; }
+        
+        .sidebar { width: 240px; background: #000; border-right: 1px solid #333; display: flex; flex-direction: column; padding: 20px 0; flex-shrink: 0; }
+        .sidebar h2 { color: var(--primary); text-align: center; margin-bottom: 30px; }
+        .sidebar ul { list-style: none; padding: 0; flex: 1; }
+        .sidebar ul li { padding: 15px 25px; cursor: pointer; transition: 0.2s; border-left: 4px solid transparent; }
+        .sidebar ul li.active { background: #1a1a1a; border-left: 4px solid var(--primary); color: var(--primary); }
+
+        .sidebar-footer { padding: 20px; border-top: 1px solid #222; font-size: 0.75rem; color: #666; text-align: center; pointer-events: none; user-select: none; }
+
+        .main-content { flex: 1; padding: 30px; overflow-y: auto; }
+        section { display: none; }
+        section.active { display: block; animation: fadeIn 0.3s; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 15px; margin-bottom: 30px; }
+        .stat-card { background: var(--card); padding: 15px; border-radius: 12px; border: 1px solid #222; }
+        .stat-card h3 { margin: 0; font-size: 0.8rem; color: #888; text-transform: uppercase; }
+        .stat-card h2 { margin: 8px 0 0; font-size: 1.5rem; color: var(--success); }
+        .stat-card.expense h2 { color: var(--accent); }
+        .stat-card.net h2 { color: var(--info); }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 10px; background: var(--card); border-radius: 10px; overflow: hidden; margin-bottom: 30px; }
+        th, td { padding: 12px; text-align: left; border-bottom: 1px solid #333; }
+        th { background: #222; color: var(--primary); font-size: 0.85rem; }
+        .total-row { background: #1a1a1a; font-weight: bold; color: var(--success); }
+
+        .pc-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
+        .pc-card { background: var(--card); border: 1px solid #333; padding: 15px; border-radius: 15px; text-align: center; }
+        .timer-display { font-size: 2.5rem; margin: 10px 0; font-family: monospace; color: #555; }
+        .timer-active { color: var(--success); text-shadow: 0 0 10px rgba(0, 230, 118, 0.3); }
+        .timer-paused { color: var(--warning); }
+        .timer-warning { color: var(--accent); animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.5; } }
+
+        .pc-info { font-size: 0.85rem; color: #aaa; margin-bottom: 10px; display: flex; justify-content: space-around; }
+        .session-info { font-size: 0.8rem; color: var(--info); margin-bottom: 10px; background: #222; padding: 5px; border-radius: 5px; border: 1px solid #333; }
+        .controls-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+        
+        .items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+        .item-card { background: var(--card); border: 1px solid #333; padding: 15px; border-radius: 12px; cursor: pointer; text-align: center; }
+        .item-card:hover { border-color: var(--primary); }
+        .two-col { display: grid; grid-template-columns: 1fr 350px; gap: 20px; }
+        .expense-grid { display: grid; grid-template-columns: 400px 1fr; gap: 20px; }
+        .player-card { margin-bottom: 20px; }
+        .player-header { display: flex; align-items: center; justify-content: space-between; gap: 15px; margin-bottom: 10px; }
+        .player-header h3 { color: var(--info); font-size: 1rem; text-transform: none; }
+        .search-row { display: flex; gap: 8px; margin-bottom: 10px; }
+        .search-row input { margin-bottom: 0; }
+        .search-row button { min-width: 100px; }
+        .empty-state { background: var(--card); border: 1px solid #222; border-radius: 10px; padding: 18px; color: #888; margin-bottom: 20px; }
+
+        button { padding: 10px; border: none; border-radius: 6px; cursor: pointer; font-weight: bold; font-size: 0.8rem; transition: 0.2s; }
+        button:active { transform: scale(0.95); }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-success { background: var(--success); color: black; }
+        .btn-danger { background: var(--accent); color: white; }
+        .btn-warn { background: var(--warning); color: black; }
+
+        input, select { background: #222; border: 1px solid #444; color: white; padding: 8px; border-radius: 6px; width: 100%; box-sizing: border-box; margin-bottom: 5px; }
+
+        @media (max-width: 768px) {
+            body { flex-direction: column; height: auto; overflow-x: hidden; }
+            .sidebar { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid #333; padding: 10px 0; z-index: 100; }
+            .sidebar h2 { margin-bottom: 10px; font-size: 1.2rem; }
+            .sidebar ul { display: flex; overflow-x: auto; white-space: nowrap; padding: 0 10px; }
+            .sidebar ul li { padding: 10px 20px; border-left: none; border-bottom: 3px solid transparent; }
+            .sidebar ul li.active { border-left: none; border-bottom: 3px solid var(--primary); }
+            .sidebar-footer { display: none; }
+            .main-content { padding: 15px; width: 100%; box-sizing: border-box; }
+            .stats-grid { grid-template-columns: 1fr 1fr; }
+            .pc-grid { grid-template-columns: 1fr; }
+            .two-col, .expense-grid { grid-template-columns: 1fr; }
+            .player-header { align-items: flex-start; flex-direction: column; }
+            .search-row { flex-direction: column; }
+            table { font-size: 0.75rem; }
+        }
+
+        @media print {
+            body { background: white; color: black; }
+            .sidebar, .btn-group, button, input, select { display: none !important; }
+            .main-content { padding: 0; margin: 0; width: 100%; }
+            section { display: none !important; }
+            section#report { display: block !important; opacity: 1 !important; }
+            table { border: 1px solid #000; color: black !important; width: 100%; margin-bottom: 20px; }
+            th, td { color: black !important; border: 1px solid #ddd; padding: 8px; }
+            h1, h3 { color: black !important; margin-top: 20px; }
+        }
+    </style>
+</head>
+<body>
+
+    <aside class="sidebar">
+        <h2>B&B POS</h2>
+        <ul>
+            <li class="active" onclick="showSec('dash')">Dashboard</li>
+            <li onclick="showSec('food')">Food Cart</li>
+            <li onclick="showSec('game')">Gaming Zone</li>
+            <li onclick="showSec('players')">Players Data</li>
+            <li onclick="showSec('active-players')">Active Players</li>
+            <li onclick="showSec('expense-sec')">Daily Expenses</li>
+            <li onclick="showSec('manage')">Inventory</li>
+            <li onclick="showSec('report')">Export Reports</li>
+        </ul>
+        <div class="sidebar-footer" id="main-footer">
+            <p>© 2026 B&B Gaming</p>
+            <p>v2.2 CB Tahsin</p>
+        </div>
+    </aside>
+
+    <main class="main-content">
+        <section id="dash" class="active">
+            <h1>Business Overview</h1>
+            <div class="stats-grid">
+                <div class="stat-card"><h3>Total Revenue</h3><h2 id="today-sale">৳0</h2></div>
+                <div class="stat-card"><h3>Gaming</h3><h2 id="stat-game" style="color:var(--primary)">৳0</h2></div>
+                <div class="stat-card"><h3>Food</h3><h2 id="stat-food" style="color:var(--success)">৳0</h2></div>
+                <div class="stat-card"><h3>Active Players</h3><h2 id="stat-active-players" style="color:var(--warning)">0</h2></div>
+                <div class="stat-card expense"><h3>Total Expenses</h3><h2 id="today-expense">৳0</h2></div>
+                <div class="stat-card net"><h3>Net Profit</h3><h2 id="net-profit">৳0</h2></div>
+            </div>
+            <h3 style="color: var(--warning)">Active Players</h3>
+            <table>
+                <thead><tr><th>Name</th><th>Phone</th><th>Weekly Play Count</th><th>Last Played</th><th>Total Play Duration</th></tr></thead>
+                <tbody id="dashboard-active-players"></tbody>
+            </table>
+        </section>
+
+        <section id="game">
+            <div style="display: flex; justify-content: space-between; align-items: center;">
+                <h1>Gaming Zone</h1>
+                <p style="color: #888;">Rates: 120 TK / Hr | 60 TK / 0.5 Hr</p>
+            </div>
+            <div class="pc-grid" id="pc-container"></div>
+        </section>
+
+        <section id="food">
+            <h1>Food Cart Sales</h1>
+            <div class="two-col">
+                <div class="items-grid" id="food-items"></div>
+                <div class="stat-card">
+                    <h3>Current Food Bill</h3>
+                    <div id="food-cart"></div>
+                    <hr style="border:0; border-top:1px solid #333; margin:15px 0;">
+                    <div style="display:flex; justify-content:space-between; font-size:1.2rem;">
+                        <span>Total:</span><span id="food-total">৳0</span>
+                    </div>
+                    <button class="btn-success" style="margin-top:15px; width:100%" onclick="checkout('food')">Confirm Food Sale</button>
+                </div>
+            </div>
+        </section>
+
+        <section id="players">
+            <h1>Players Data</h1>
+            <div class="search-row">
+                <input type="text" id="player-data-search" placeholder="Search by name or phone" oninput="renderPlayersData()">
+                <button class="btn-primary" onclick="renderPlayersData()">Search</button>
+            </div>
+            <div id="players-data-list"></div>
+        </section>
+
+        <section id="active-players">
+            <h1>Active Players</h1>
+            <div class="search-row">
+                <input type="text" id="active-player-search" placeholder="Search by name or phone" oninput="renderActivePlayers()">
+                <button class="btn-primary" onclick="renderActivePlayers()">Search</button>
+            </div>
+            <table>
+                <thead><tr><th>Name</th><th>Phone</th><th>Weekly Play Count</th><th>Last Played</th><th>Total Play Duration</th><th>Action</th></tr></thead>
+                <tbody id="active-players-table"></tbody>
+            </table>
+        </section>
+
+        <section id="expense-sec">
+            <h1>Daily Expenses</h1>
+            <div class="expense-grid">
+                <div class="stat-card">
+                    <h3>Add New Expense</h3>
+                    <input type="text" id="exp-staff" placeholder="Ref. Name (Mandatory)">
+                    <input type="text" id="exp-name" placeholder="Expense Description">
+                    <input type="number" id="exp-amount" placeholder="Amount (৳)">
+                    <button class="btn-danger" style="width:100%; margin-top:10px;" onclick="addExpense()">Record Expense</button>
+                </div>
+                <div>
+                    <table>
+                        <thead><tr><th>Time</th><th>Ref. Name</th><th>Description</th><th>Amount</th></tr></thead>
+                        <tbody id="expense-table"></tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <section id="manage">
+            <h1>Manage Products</h1>
+            <div class="stat-card" style="margin-bottom: 20px; max-width: 500px;">
+                <input type="text" id="p-name" placeholder="Item Name">
+                <input type="number" id="p-price" placeholder="Sale Price (TK)">
+                <select id="p-cat">
+                    <option value="food">Food Cart</option>
+                </select>
+                <button class="btn-primary" onclick="addItem()">Add to Inventory</button>
+            </div>
+            <table>
+                <thead><tr><th>Name</th><th>Category</th><th>Price</th><th>Action</th></tr></thead>
+                <tbody id="inventory-table"></tbody>
+            </table>
+        </section>
+
+        <section id="report">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px;">
+                <h1>Business Reports</h1>
+                <div class="btn-group">
+                    <button class="btn-primary" onclick="exportExcel()">Export Excel</button>
+                    <button class="btn-success" onclick="window.print()">Save PDF</button>
+                    <button class="btn-danger" onclick="clearHistory()">Reset All Data</button>
+                </div>
+            </div>
+            
+            <h3 style="color: var(--primary)">Gaming History</h3>
+            <table>
+                <thead><tr><th>Time</th><th>PC & Customer</th><th>Amount</th></tr></thead>
+                <tbody id="report-gaming"></tbody>
+            </table>
+
+            <h3 style="color: var(--success)">Food Sales History</h3>
+            <table>
+                <thead><tr><th>Time</th><th>Items Sold</th><th>Total Amount</th></tr></thead>
+                <tbody id="report-food"></tbody>
+            </table>
+
+            <h3 style="color: var(--info)">Players Data Report</h3>
+            <table>
+                <thead><tr><th>Player Name</th><th>Phone</th><th>Date Played</th><th>PC Station</th><th>Start</th><th>End / Duration</th><th>Amount Paid</th><th>Active Status</th></tr></thead>
+                <tbody id="report-players"></tbody>
+            </table>
+
+            <h3 style="color: var(--warning)">Active Players Report</h3>
+            <table>
+                <thead><tr><th>Name</th><th>Phone</th><th>Weekly Play Count</th><th>Last Played</th><th>Total Play Duration</th><th>Active Status</th></tr></thead>
+                <tbody id="report-active-players"></tbody>
+            </table>
+
+            <h3 style="color: var(--accent)">Expenses History</h3>
+            <table>
+                <thead><tr><th>Time</th><th>Ref. Name</th><th>Description</th><th>Amount</th></tr></thead>
+                <tbody id="report-expense"></tbody>
+            </table>
+        </section>
+    </main>
+
+    <script>
+        const firebaseConfig = {
+            apiKey: "AIzaSyDSnuXzreavtIJqfpHM6yxdF2yY9Y9DazA",
+            authDomain: "bb-gaming.firebaseapp.com",
+            databaseURL: "https://bb-gaming-default-rtdb.firebaseio.com",
+            projectId: "bb-gaming",
+            storageBucket: "bb-gaming.firebasestorage.app",
+            messagingSenderId: "112214564756",
+            appId: "1:112214564756:web:3fbc5bf741f0fdd26cf981",
+            measurementId: "G-KLV0JEYXDF"
+        };
+        firebase.initializeApp(firebaseConfig);
+        const db = firebase.database();
+
+        const FOOTER_CONTENT = `<p>© 2026 B&B Gaming</p><p>v2.2 CB Tahsin</p>`;
+        const PLAYER_DELETE_MESSAGE = "Are you sure you want to delete this player data?";
+
+        function safeParse(key, fallback) {
+            try {
+                const raw = localStorage.getItem(key);
+                if (!raw) return fallback;
+                const parsed = JSON.parse(raw);
+                return parsed == null ? fallback : parsed;
+            } catch (error) {
+                return fallback;
+            }
+        }
+
+        function asArray(value) { return Array.isArray(value) ? value : []; }
+        function asObject(value) { return value && typeof value === 'object' && !Array.isArray(value) ? value : {}; }
+        function money(value) { return Number(parseFloat(value) || 0); }
+        function escapeHtml(value) {
+            return String(value ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        }
+
+        function todayKey() { return dateKeyFromDate(new Date()); }
+        function dateKeyFromDate(date) {
+            const y = date.getFullYear();
+            const m = String(date.getMonth() + 1).padStart(2, '0');
+            const d = String(date.getDate()).padStart(2, '0');
+            return `${y}-${m}-${d}`;
+        }
+        function dateFromKey(key) {
+            const parts = String(key || '').split('-').map(Number);
+            if (parts.length !== 3 || parts.some(n => !Number.isFinite(n))) return null;
+            return new Date(parts[0], parts[1] - 1, parts[2]);
+        }
+        function displayDate(key) {
+            const date = dateFromKey(key);
+            return date ? date.toLocaleDateString() : '---';
+        }
+        function displayClock(timestamp) {
+            const date = new Date(Number(timestamp) || Date.now());
+            return date.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+        }
+        function dayDiff(fromKey, toKey = todayKey()) {
+            const from = dateFromKey(fromKey), to = dateFromKey(toKey);
+            if (!from || !to) return Infinity;
+            from.setHours(0, 0, 0, 0);
+            to.setHours(0, 0, 0, 0);
+            return Math.floor((to - from) / 86400000);
+        }
+        function weekKey(dateKey) {
+            const date = dateFromKey(dateKey);
+            if (!date) return '';
+            date.setHours(0, 0, 0, 0);
+            const day = date.getDay() || 7;
+            date.setDate(date.getDate() + 4 - day);
+            const yearStart = new Date(date.getFullYear(), 0, 1);
+            const week = Math.ceil((((date - yearStart) / 86400000) + 1) / 7);
+            return `${date.getFullYear()}-W${String(week).padStart(2, '0')}`;
+        }
+        function formatDuration(seconds) {
+            seconds = Math.max(0, Math.floor(Number(seconds) || 0));
+            const h = Math.floor(seconds / 3600);
+            const m = Math.floor((seconds % 3600) / 60);
+            const s = seconds % 60;
+            if (h) return `${h}h ${m}m`;
+            if (m) return `${m}m ${s}s`;
+            return `${s}s`;
+        }
+
+        function makePlayerId(name) {
+            const cleaned = String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
+            return encodeURIComponent(cleaned).replace(/[^a-zA-Z0-9]/g, '_') || `player_${Date.now()}`;
+        }
+        // Phone is optional on old records, but mandatory for every new gaming session.
+        function normalizePhoneNumber(value) {
+            return String(value || '').trim();
+        }
+        function validatePhoneNumber(phone) {
+            if (!phone) return "Please enter Phone Number.";
+            if (!/^\d+$/.test(phone)) return "Phone number must contain only numeric digits.";
+            if (!phone.startsWith('01')) return 'Phone number must start with "01".';
+            if (phone.length !== 11) return "Phone number must be 11 digits.";
+            return "";
+        }
+        // One matcher keeps Player Data and Active Players search behavior identical.
+        function getSearchTerm(inputId) {
+            const input = document.getElementById(inputId);
+            return input ? String(input.value || '').trim().toLowerCase() : '';
+        }
+        function matchesPlayerSearch(player, term) {
+            if (!term) return true;
+            const name = String(player?.name || '').toLowerCase();
+            const phone = normalizePhoneNumber(player?.phone);
+            const sessionPhone = asArray(player?.sessions).some(session => normalizePhoneNumber(session.phone).includes(term));
+            return name.includes(term) || phone.includes(term) || sessionPhone;
+        }
+        function isRemovedProduct(item) {
+            const cat = String(item?.cat || '').toLowerCase();
+            const name = String(item?.name || '').toLowerCase();
+            return cat === 'cigar' || name.includes('cig');
+        }
+        function isRemovedSale(entry) {
+            return String(entry?.type || '').toLowerCase().includes('cig');
+        }
+        function visibleHistory() {
+            return history.filter(h => h && !isRemovedSale(h));
+        }
+        function sanitizeInventory(value) {
+            return asArray(value).filter(i => i && !isRemovedProduct(i)).map(i => ({
+                id: i.id || Date.now() + Math.random(),
+                name: String(i.name || '').trim(),
+                price: money(i.price),
+                cat: String(i.cat || 'food').trim() || 'food'
+            })).filter(i => i.name);
+        }
+        function normalizePCData(value) {
+            const out = {};
+            Object.keys(asObject(value)).forEach(key => {
+                const state = asObject(value[key]);
+                if (!state) return;
+                const remaining = Math.max(0, Math.floor(Number(state.remaining) || 0));
+                const startTimestamp = Number(state.startTimestamp) || (state.endTimestamp && remaining ? Number(state.endTimestamp) - (remaining * 1000) : Date.now());
+                const totalSeconds = Math.max(remaining, Math.floor(Number(state.totalSeconds) || Number(state.initialSeconds) || remaining));
+                out[key] = {
+                    ...state,
+                    running: !!state.running,
+                    paused: !!state.paused,
+                    remaining,
+                    startTimestamp,
+                    totalSeconds,
+                    phone: normalizePhoneNumber(state.phone),
+                    amountPaid: money(state.amountPaid || (money(state.startTk) + money(state.addTk))),
+                    sessionId: state.sessionId || `pc${key}-${startTimestamp}`
+                };
+            });
+            return out;
+        }
+        function normalizePlayersData(value) {
+            const source = Array.isArray(value) ? value : Object.values(asObject(value));
+            const out = {};
+            source.forEach(player => {
+                const p = asObject(player);
+                const name = String(p.name || '').trim();
+                const phone = normalizePhoneNumber(p.phone);
+                if (!name) return;
+                const id = p.id || makePlayerId(name);
+                const existing = out[id] || { id, name, sessions: [] };
+                existing.name = existing.name || name;
+                existing.phone = phone || existing.phone || '';
+                existing.createdAt = existing.createdAt || p.createdAt || new Date().toISOString();
+                existing.updatedAt = p.updatedAt || existing.updatedAt || existing.createdAt;
+                existing.sessions = existing.sessions.concat(asArray(p.sessions || p.history).map(session => normalizeSession(session)).filter(Boolean));
+                out[id] = existing;
+            });
+            Object.values(out).forEach(player => {
+                const seen = new Set();
+                player.sessions = player.sessions.filter(session => {
+                    if (seen.has(session.id)) return false;
+                    seen.add(session.id);
+                    return true;
+                }).sort((a, b) => Number(a.startTimestamp || 0) - Number(b.startTimestamp || 0));
+            });
+            return out;
+        }
+        function normalizeSession(value) {
+            const s = asObject(value);
+            const startTimestamp = Number(s.startTimestamp) || Date.now();
+            const durationSeconds = Math.max(0, Math.floor(Number(s.durationSeconds) || 0));
+            const playDate = s.playDate || s.date || dateKeyFromDate(new Date(startTimestamp));
+            return {
+                id: s.id || `session-${startTimestamp}-${Math.random()}`,
+                playDate,
+                weekKey: s.weekKey || weekKey(playDate),
+                startTime: s.startTime || displayClock(startTimestamp),
+                endTime: s.endTime || '---',
+                startTimestamp,
+                endTimestamp: Number(s.endTimestamp) || 0,
+                durationSeconds,
+                durationText: s.durationText || formatDuration(durationSeconds),
+                pcStation: Number(s.pcStation) || 0,
+                phone: normalizePhoneNumber(s.phone),
+                amountPaid: money(s.amountPaid)
+            };
+        }
+        function normalizeActivePlayers(value) {
+            const out = {};
+            Object.values(asObject(value)).forEach(active => {
+                const a = asObject(active);
+                const name = String(a.name || '').trim();
+                const id = a.id || makePlayerId(name);
+                if (!name || !id) return;
+                out[id] = {
+                    id,
+                    name,
+                    phone: normalizePhoneNumber(a.phone),
+                    weeklyPlayCount: Number(a.weeklyPlayCount) || 0,
+                    lastPlayed: a.lastPlayed || '',
+                    totalDurationSeconds: Number(a.totalDurationSeconds) || 0,
+                    totalDurationText: a.totalDurationText || formatDuration(a.totalDurationSeconds),
+                    activeSince: a.activeSince || new Date().toISOString(),
+                    activeStatus: 'Active'
+                };
+            });
+            return out;
+        }
+
+        let inventory = sanitizeInventory(safeParse('bb_inv', []));
+        let history = asArray(safeParse('bb_hist', []));
+        let expenses = asArray(safeParse('bb_exp', []));
+        let pcData = normalizePCData(safeParse('bb_pc_states', {}));
+        let playersData = normalizePlayersData(safeParse('playersData', {}));
+        let activePlayers = normalizeActivePlayers(safeParse('activePlayers', {}));
+        let activeIntervals = {}, alarmIntervals = {}, cart = [];
+
+        function persistNormalStores() {
+            localStorage.setItem('bb_inv', JSON.stringify(inventory));
+            localStorage.setItem('bb_hist', JSON.stringify(history));
+            localStorage.setItem('bb_exp', JSON.stringify(expenses));
+            localStorage.setItem('bb_pc_states', JSON.stringify(pcData));
+        }
+        function persistPlayerStores() {
+            rebuildActivePlayers();
+            localStorage.setItem('playersData', JSON.stringify(playersData));
+            localStorage.setItem('activePlayers', JSON.stringify(activePlayers));
+        }
+        function syncToCloud() {
+            persistNormalStores();
+            persistPlayerStores();
+            db.ref('bb_data').set({
+                pc_states: pcData,
+                history: history,
+                expenses: expenses,
+                inventory: inventory,
+                playersData: playersData,
+                activePlayers: activePlayers
+            });
+        }
+
+        db.ref('bb_data').on('value', (snapshot) => {
+            const data = snapshot.val();
+            if (data) {
+                pcData = normalizePCData(data.pc_states);
+                history = asArray(data.history);
+                expenses = asArray(data.expenses);
+                inventory = sanitizeInventory(data.inventory);
+                playersData = normalizePlayersData(data.playersData === undefined ? playersData : data.playersData);
+                activePlayers = normalizeActivePlayers(data.activePlayers === undefined ? activePlayers : data.activePlayers);
+                persistNormalStores();
+                persistPlayerStores();
+                renderAll();
+                resumeTimers();
+            }
+        });
+
+        function lockFooter() {
+            const target = document.getElementById('main-footer');
+            const observer = new MutationObserver(() => { if (target.innerHTML !== FOOTER_CONTENT) target.innerHTML = FOOTER_CONTENT; });
+            observer.observe(target, { childList: true, subtree: true, characterData: true });
+        }
+
+        function init() {
+            lockFooter();
+            persistNormalStores();
+            persistPlayerStores();
+            renderAll();
+            resumeTimers();
+        }
+
+        function renderAll() {
+            renderInv();
+            renderPOS();
+            renderPCs();
+            renderExpenses();
+            renderPlayersData();
+            renderActivePlayers();
+            renderReports();
+            updateStats();
+        }
+
+        function showSec(id) {
+            document.querySelectorAll('section').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.sidebar li').forEach(l => l.classList.remove('active'));
+            const section = document.getElementById(id);
+            if (section) section.classList.add('active');
+            if(window.event) window.event.currentTarget.classList.add('active');
+        }
+
+        function calculateSecondsFromTk(tk) {
+            if (tk <= 60) return (tk / 60) * 1800;
+            return (tk / 120) * 3600;
+        }
+        function calculateEndTime(s) { return new Date(Date.now() + s*1000).toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'}); }
+        function formatTime(s) {
+            s = Math.max(0, Math.floor(Number(s) || 0));
+            return `${Math.floor(s/3600).toString().padStart(2,'0')}:${Math.floor((s%3600)/60).toString().padStart(2,'0')}:${Math.floor(s%60).toString().padStart(2,'0')}`;
+        }
+        function getCurrentRemaining(state) {
+            if (!state || !state.running) return Math.max(0, Math.floor(Number(state?.remaining) || 0));
+            if (state.paused) return Math.max(0, Math.floor(Number(state.remaining) || 0));
+            if (state.endTimestamp) return Math.max(0, Math.floor((Number(state.endTimestamp) - Date.now()) / 1000));
+            return Math.max(0, Math.floor(Number(state.remaining) || 0));
+        }
+
+        function playBeep() {
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const oscillator = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            oscillator.connect(gainNode); gainNode.connect(audioCtx.destination);
+            oscillator.type = 'sine'; oscillator.frequency.setValueAtTime(880, audioCtx.currentTime);
+            gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
+            gainNode.gain.linearRampToValueAtTime(0.5, audioCtx.currentTime + 0.1);
+            gainNode.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 1);
+            oscillator.start(audioCtx.currentTime); oscillator.stop(audioCtx.currentTime + 1);
+        }
+
+        function addExpense() {
+            const staff = document.getElementById('exp-staff').value.trim();
+            const name = document.getElementById('exp-name').value;
+            const amount = parseFloat(document.getElementById('exp-amount').value);
+            if(!staff) { alert("Please enter the Ref. Name."); return; }
+            if(name && amount > 0) {
+                expenses.push({ time: new Date().toLocaleString(), date: new Date().toLocaleDateString(), staff, name, amount });
+                document.getElementById('exp-staff').value = '';
+                document.getElementById('exp-name').value = '';
+                document.getElementById('exp-amount').value = '';
+                syncToCloud();
+                renderExpenses(); updateStats(); renderReports();
+            }
+        }
+
+        function renderExpenses() {
+            document.getElementById('expense-table').innerHTML = expenses.slice().reverse().map(e => `
+                <tr><td>${escapeHtml(e.time)}</td><td style="color:var(--info)">${escapeHtml(e.staff || '---')}</td><td>${escapeHtml(e.name)}</td><td style="color:var(--accent)">৳${money(e.amount)}</td></tr>
+            `).join('');
+        }
+
+        function renderPCs() {
+            const container = document.getElementById('pc-container');
+            container.innerHTML = '';
+            for(let i=1; i<=6; i++) {
+                const state = pcData[i] || { running: false, paused: false, remaining: 0, name: '', endTime: '--:--' };
+                const currentRemaining = getCurrentRemaining(state);
+
+                container.innerHTML += `
+                    <div class="pc-card">
+                        <h3>PC Station ${i}</h3>
+                        <div class="pc-info"><span>Name: <b>${escapeHtml(state.name || '---')}</b></span><span>Phone: <b>${escapeHtml(state.phone || '---')}</b></span><span>Ends: <b>${escapeHtml(state.endTime || '--:--')}</b></span></div>
+                        ${state.running ? `<div class="session-info">Start: ${escapeHtml(state.startTimeText || '0m')} - ${money(state.startTk)}TK | Add: ${money(state.addTk)}TK</div>` : ''}
+                        <div class="timer-display ${state.running ? (state.paused ? 'timer-paused' : 'timer-active') : ''} ${currentRemaining <= 0 && state.running ? 'timer-warning' : ''}" id="display-${i}">${formatTime(currentRemaining)}</div>
+                        <div id="setup-form-${i}" style="display: ${state.running ? 'none' : 'block'}">
+                            <div style="display: flex; gap: 5px;"><input type="text" id="cust-name-${i}" placeholder="Customer Name"><input type="tel" id="cust-phone-${i}" placeholder="Phone Number" inputmode="numeric" maxlength="11"></div>
+                            <div style="display: flex; gap: 5px;"><input type="number" id="input-tk-${i}" placeholder="Taka"><input type="number" id="input-min-${i}" placeholder="Mins"></div>
+                            <button class="btn-primary" style="width:100%" onclick="startPC(${i})">Start Session</button>
+                        </div>
+                        <div id="active-controls-${i}" style="display: ${state.running ? 'grid' : 'none'};" class="controls-grid">
+                            <button class="btn-warn" onclick="togglePause(${i})">${state.paused ? 'Resume' : 'Pause'}</button>
+                            <button class="btn-danger" onclick="stopPC(${i})">Stop</button>
+                            <input type="number" id="add-tk-${i}" placeholder="+ Tk" class="full-width">
+                            <button class="btn-success" onclick="addTime(${i})">Add Time</button>
+                        </div>
+                    </div>`;
+            }
+        }
+
+        function startPC(id) {
+            const name = document.getElementById(`cust-name-${id}`).value.trim();
+            const phoneInput = document.getElementById(`cust-phone-${id}`);
+            const phone = normalizePhoneNumber(phoneInput?.value);
+            if (!name) { alert("Please enter Name."); return; }
+            const phoneError = validatePhoneNumber(phone);
+            if (phoneError) { alert(phoneError); if (phoneInput) phoneInput.focus(); return; }
+            const tk = parseFloat(document.getElementById(`input-tk-${id}`).value) || 0;
+            const mins = parseFloat(document.getElementById(`input-min-${id}`).value) || 0;
+            const secs = mins > 0 ? mins * 60 : calculateSecondsFromTk(tk);
+            if (secs <= 0) return;
+            const startTimestamp = Date.now();
+            const endTimestamp = startTimestamp + (secs * 1000);
+            const timeStr = mins > 0 ? `${mins}m` : (tk >= 120 ? `${(tk/120).toFixed(1)}hr` : `${(tk/60*30).toFixed(0)}m`);
+
+            pcData[id] = {
+                running: true,
+                paused: false,
+                remaining: secs,
+                endTimestamp,
+                name,
+                phone,
+                endTime: calculateEndTime(secs),
+                startTk: tk,
+                addTk: 0,
+                amountPaid: tk,
+                totalSeconds: secs,
+                startTimeText: timeStr,
+                startTimestamp,
+                sessionId: `pc${id}-${startTimestamp}`
+            };
+
+            recordPlayerSession(id, pcData[id]);
+            saveTrans(`Gaming (PC ${id})`, tk, name);
+            updatePCState(); renderPCs(); runTimer(id); syncToCloud();
+        }
+
+        function runTimer(id) {
+            if (activeIntervals[id]) clearInterval(activeIntervals[id]);
+            activeIntervals[id] = setInterval(() => {
+                if (pcData[id] && pcData[id].running && !pcData[id].paused) {
+                    const timeLeft = getCurrentRemaining(pcData[id]);
+                    pcData[id].remaining = timeLeft;
+                    const display = document.getElementById(`display-${id}`);
+                    if (timeLeft <= 0) {
+                        if(display) { display.innerText = "00:00:00"; display.classList.add('timer-warning'); }
+                        if (!alarmIntervals[id]) { playBeep(); alarmIntervals[id] = setInterval(playBeep, 2000); }
+                    } else if(display) display.innerText = formatTime(timeLeft);
+                }
+            }, 1000);
+        }
+
+        function togglePause(id) {
+            if (!pcData[id]) return;
+            if (!pcData[id].paused) {
+                pcData[id].remaining = getCurrentRemaining(pcData[id]);
+                pcData[id].paused = true; pcData[id].endTime = 'Paused';
+            } else {
+                pcData[id].endTimestamp = Date.now() + (pcData[id].remaining * 1000);
+                pcData[id].paused = false; pcData[id].endTime = calculateEndTime(pcData[id].remaining);
+            }
+            recordPlayerSession(id, pcData[id]);
+            updatePCState(); renderPCs(); syncToCloud();
+        }
+
+        function addTime(id) {
+            if (!pcData[id]) return;
+            const tk = parseFloat(document.getElementById(`add-tk-${id}`).value) || 0;
+            if (tk <= 0) return;
+            if (alarmIntervals[id]) { clearInterval(alarmIntervals[id]); delete alarmIntervals[id]; }
+            const extraSecs = calculateSecondsFromTk(tk);
+            if (pcData[id].paused) pcData[id].remaining += extraSecs;
+            else {
+                pcData[id].endTimestamp = Number(pcData[id].endTimestamp || Date.now()) + (extraSecs * 1000);
+                pcData[id].remaining = getCurrentRemaining(pcData[id]);
+            }
+            pcData[id].endTime = calculateEndTime(pcData[id].remaining);
+            pcData[id].addTk = money(pcData[id].addTk) + tk;
+            pcData[id].totalSeconds = Math.max(Number(pcData[id].totalSeconds) || 0, getCurrentRemaining(pcData[id])) + extraSecs;
+            pcData[id].amountPaid = money(pcData[id].startTk) + money(pcData[id].addTk);
+
+            recordPlayerSession(id, pcData[id]);
+            saveTrans(`Gaming Add-on (PC ${id})`, tk, pcData[id].name);
+            updatePCState(); renderPCs(); syncToCloud();
+        }
+
+        function stopPC(id) {
+            if (!pcData[id]) return;
+            recordPlayerSession(id, pcData[id], true);
+            if (alarmIntervals[id]) { clearInterval(alarmIntervals[id]); delete alarmIntervals[id]; }
+            clearInterval(activeIntervals[id]);
+            delete activeIntervals[id];
+            delete pcData[id];
+            updatePCState(); renderPCs(); renderPlayersData(); renderActivePlayers(); renderReports(); updateStats(); syncToCloud();
+        }
+
+        function updatePCState() { localStorage.setItem('bb_pc_states', JSON.stringify(pcData)); }
+        function resumeTimers() { Object.keys(pcData || {}).forEach(id => { if (pcData[id].running && !pcData[id].paused) runTimer(id); }); }
+
+        function recordPlayerSession(pcId, state, stopped = false) {
+            if (!state || !state.name) return;
+            const phone = normalizePhoneNumber(state.phone);
+            const playerId = makePlayerId(state.name);
+            const player = playersData[playerId] || {
+                id: playerId,
+                name: state.name,
+                phone,
+                createdAt: new Date().toISOString(),
+                sessions: []
+            };
+            player.name = state.name;
+            if (phone) player.phone = phone;
+            const startTimestamp = Number(state.startTimestamp) || Date.now();
+            const totalSeconds = Math.max(0, Math.floor(Number(state.totalSeconds) || Number(state.remaining) || 0));
+            const remaining = getCurrentRemaining(state);
+            const durationSeconds = stopped ? Math.max(0, totalSeconds - remaining) : totalSeconds;
+            const endTimestamp = stopped ? Date.now() : Number(state.endTimestamp) || (startTimestamp + (durationSeconds * 1000));
+            const playDate = dateKeyFromDate(new Date(startTimestamp));
+            const session = {
+                id: state.sessionId || `pc${pcId}-${startTimestamp}`,
+                playDate,
+                weekKey: weekKey(playDate),
+                startTime: displayClock(startTimestamp),
+                endTime: stopped ? displayClock(endTimestamp) : (state.paused ? 'Paused' : displayClock(endTimestamp)),
+                startTimestamp,
+                endTimestamp,
+                durationSeconds,
+                durationText: formatDuration(durationSeconds),
+                pcStation: Number(pcId),
+                phone: phone || player.phone || '',
+                amountPaid: money(state.amountPaid || (money(state.startTk) + money(state.addTk)))
+            };
+            const existingIndex = player.sessions.findIndex(item => item.id === session.id);
+            if (existingIndex >= 0) player.sessions[existingIndex] = session;
+            else player.sessions.push(session);
+            player.updatedAt = new Date().toISOString();
+            playersData[playerId] = player;
+            persistPlayerStores();
+            renderPlayersData();
+            renderActivePlayers();
+        }
+
+        function getPlayerList() {
+            return Object.values(playersData).sort((a, b) => {
+                const aLatest = getLatestSession(a)?.startTimestamp || 0;
+                const bLatest = getLatestSession(b)?.startTimestamp || 0;
+                return bLatest - aLatest;
+            });
+        }
+        function getLatestSession(player) {
+            return asArray(player.sessions).slice().sort((a, b) => Number(b.startTimestamp || 0) - Number(a.startTimestamp || 0))[0];
+        }
+        function totalPlayerDuration(player) {
+            return asArray(player.sessions).reduce((sum, session) => sum + (Number(session.durationSeconds) || 0), 0);
+        }
+        function totalPlayerPaid(player) {
+            return asArray(player.sessions).reduce((sum, session) => sum + money(session.amountPaid), 0);
+        }
+        function weeklyCounts(player) {
+            const weeks = {};
+            asArray(player.sessions).forEach(session => {
+                const wk = session.weekKey || weekKey(session.playDate);
+                if (!wk) return;
+                if (!weeks[wk]) weeks[wk] = new Set();
+                weeks[wk].add(session.playDate);
+            });
+            return weeks;
+        }
+        function weeklyCountForDate(player, dateKey) {
+            const wk = weekKey(dateKey);
+            const weeks = weeklyCounts(player);
+            return weeks[wk] ? weeks[wk].size : 0;
+        }
+        function rebuildActivePlayers() {
+            const previous = activePlayers;
+            const next = {};
+            getPlayerList().forEach(player => {
+                const latest = getLatestSession(player);
+                if (!latest) return;
+                const counts = weeklyCounts(player);
+                const hasQualifiedWeek = Object.values(counts).some(days => days.size >= 3);
+                const wasActive = !!previous[player.id];
+                const recentlyPlayed = dayDiff(latest.playDate) < 14;
+                if ((hasQualifiedWeek || wasActive) && recentlyPlayed) {
+                    next[player.id] = {
+                        id: player.id,
+                        name: player.name,
+                        phone: normalizePhoneNumber(player.phone),
+                        weeklyPlayCount: weeklyCountForDate(player, latest.playDate),
+                        lastPlayed: latest.playDate,
+                        totalDurationSeconds: totalPlayerDuration(player),
+                        totalDurationText: formatDuration(totalPlayerDuration(player)),
+                        activeSince: previous[player.id]?.activeSince || new Date().toISOString(),
+                        activeStatus: 'Active'
+                    };
+                }
+            });
+            activePlayers = next;
+        }
+        function getActivePlayerList() {
+            rebuildActivePlayers();
+            return Object.values(activePlayers).sort((a, b) => String(b.lastPlayed).localeCompare(String(a.lastPlayed)));
+        }
+
+        function renderPlayersData() {
+            const list = document.getElementById('players-data-list');
+            const searchTerm = getSearchTerm('player-data-search');
+            const allPlayers = getPlayerList();
+            const players = allPlayers.filter(player => matchesPlayerSearch(player, searchTerm));
+            if (!allPlayers.length) {
+                list.innerHTML = `<div class="empty-state">No player history found.</div>`;
+                return;
+            }
+            if (!players.length) {
+                list.innerHTML = `<div class="empty-state">No player found.</div>`;
+                return;
+            }
+            list.innerHTML = players.map(player => {
+                const latest = getLatestSession(player);
+                const sessions = asArray(player.sessions).slice().sort((a, b) => Number(b.startTimestamp || 0) - Number(a.startTimestamp || 0));
+                const rows = sessions.map(session => `
+                    <tr>
+                        <td>${displayDate(session.playDate)}</td>
+                        <td>${escapeHtml(session.startTime)}</td>
+                        <td>${escapeHtml(session.endTime)} / ${escapeHtml(session.durationText)}</td>
+                        <td>PC ${Number(session.pcStation) || '---'}</td>
+                        <td>৳${money(session.amountPaid)}</td>
+                    </tr>
+                `).join('');
+                return `
+                    <div class="stat-card player-card">
+                        <div class="player-header">
+                            <h3>${escapeHtml(player.name)}${player.phone ? ` | ${escapeHtml(player.phone)}` : ''}</h3>
+                            <button class="btn-danger" onclick="deletePlayer('${player.id}')">Delete</button>
+                        </div>
+                        <div class="pc-info">
+                            <span>Visits: <b>${sessions.length}</b></span>
+                            <span>Last: <b>${displayDate(latest?.playDate)}</b></span>
+                            <span>Total: <b>${formatDuration(totalPlayerDuration(player))}</b></span>
+                            <span>Paid: <b>৳${totalPlayerPaid(player)}</b></span>
+                        </div>
+                        <table>
+                            <thead><tr><th>Date</th><th>Start Time</th><th>End / Duration</th><th>PC Station</th><th>Amount Paid</th></tr></thead>
+                            <tbody>${rows}</tbody>
+                        </table>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderActivePlayers() {
+            const searchTerm = getSearchTerm('active-player-search');
+            const rows = getActivePlayerList().filter(player => matchesPlayerSearch(player, searchTerm)).map(player => `
+                <tr>
+                    <td>${escapeHtml(player.name)}</td>
+                    <td>${escapeHtml(player.phone || '---')}</td>
+                    <td>${player.weeklyPlayCount}</td>
+                    <td>${displayDate(player.lastPlayed)}</td>
+                    <td>${escapeHtml(player.totalDurationText)}</td>
+                    <td><button class="btn-danger" onclick="deletePlayer('${player.id}')">Delete</button></td>
+                </tr>
+            `).join('');
+            document.getElementById('active-players-table').innerHTML = rows || `<tr><td colspan="6">${searchTerm ? 'No active player found.' : 'No active players available.'}</td></tr>`;
+            renderDashboardActivePlayers();
+        }
+
+        function renderDashboardActivePlayers() {
+            const rows = getActivePlayerList().slice(0, 5).map(player => `
+                <tr>
+                    <td>${escapeHtml(player.name)}</td>
+                    <td>${escapeHtml(player.phone || '---')}</td>
+                    <td>${player.weeklyPlayCount}</td>
+                    <td>${displayDate(player.lastPlayed)}</td>
+                    <td>${escapeHtml(player.totalDurationText)}</td>
+                </tr>
+            `).join('');
+            const target = document.getElementById('dashboard-active-players');
+            if (target) target.innerHTML = rows || `<tr><td colspan="5">No active players available.</td></tr>`;
+        }
+
+        function deletePlayer(playerId) {
+            if (!confirm(PLAYER_DELETE_MESSAGE)) return;
+            delete playersData[playerId];
+            delete activePlayers[playerId];
+            persistPlayerStores();
+            syncToCloud();
+            renderPlayersData();
+            renderActivePlayers();
+            renderReports();
+            updateStats();
+        }
+
+        function renderPOS() {
+            const f = document.getElementById('food-items');
+            f.innerHTML = '';
+            inventory.filter(i => i.cat === 'food' && !isRemovedProduct(i)).forEach(i => {
+                f.innerHTML += `<div class="item-card" onclick="addToCart(${i.id})"><strong>${escapeHtml(i.name)}</strong><br>৳${money(i.price)}</div>`;
+            });
+        }
+        function addToCart(id) {
+            const item = inventory.find(i => i.id === id && i.cat === 'food' && !isRemovedProduct(i));
+            if (!item) return;
+            cart.push(item);
+            updateCartUI();
+        }
+        function updateCartUI() {
+            const fL = document.getElementById('food-cart');
+            let fT = 0;
+            fL.innerHTML = '';
+            cart = cart.filter(i => i && i.cat === 'food' && !isRemovedProduct(i));
+            cart.forEach(i => {
+                fL.innerHTML += `<div style="display:flex; justify-content:space-between; margin-bottom:5px;"><span>${escapeHtml(i.name)}</span><span>৳${money(i.price)}</span></div>`;
+                fT += money(i.price);
+            });
+            document.getElementById('food-total').innerText = `৳${fT}`;
+        }
+        function checkout(cat) {
+            if (cat !== 'food') return;
+            const items = cart.filter(i => i.cat === cat && !isRemovedProduct(i));
+            const total = items.reduce((s, i) => s + money(i.price), 0);
+            const grouped = {};
+            items.forEach(i => { grouped[i.name] = (grouped[i.name] || 0) + 1; });
+            const names = Object.entries(grouped).map(([name, qty]) => qty > 1 ? `${qty} x ${name}` : name).join(', ');
+            if(total === 0) return;
+            saveTrans('Food Sale', total, names);
+            cart = cart.filter(i => i.cat !== cat);
+            updateCartUI();
+            syncToCloud();
+        }
+
+        function addItem() {
+            const name = document.getElementById('p-name').value.trim();
+            const price = document.getElementById('p-price').value;
+            const cat = document.getElementById('p-cat').value || 'food';
+            if(name.toLowerCase().includes('cig')) { alert("This product category is not available."); return; }
+            if(name && price) {
+                inventory.push({ id: Date.now(), name, price: parseFloat(price), cat });
+                inventory = sanitizeInventory(inventory);
+                document.getElementById('p-name').value = '';
+                document.getElementById('p-price').value = '';
+                syncToCloud(); renderInv(); renderPOS();
+            }
+        }
+        function renderInv() {
+            const rows = inventory.filter(i => !isRemovedProduct(i)).map(i => `
+                <tr><td>${escapeHtml(i.name)}</td><td>${escapeHtml(i.cat === 'food' ? 'Food Cart' : i.cat.toUpperCase())}</td><td>৳${money(i.price)}</td><td><button class="btn-danger" onclick="delItem(${i.id})">Delete</button></td></tr>
+            `).join('');
+            document.getElementById('inventory-table').innerHTML = rows || `<tr><td colspan="4">No inventory items found.</td></tr>`;
+        }
+        function delItem(id) {
+            inventory = inventory.filter(i => i.id !== id);
+            syncToCloud(); renderInv(); renderPOS();
+        }
+
+        function saveTrans(type, sale, details) {
+            history.push({ time: new Date().toLocaleString(), date: new Date().toLocaleDateString(), type, sale: money(sale), details: details || '---' });
+            syncToCloud(); updateStats(); renderReports();
+        }
+
+        function updateStats() {
+            rebuildActivePlayers();
+            const today = new Date().toLocaleDateString();
+            const hT = visibleHistory().filter(h => h.date === today);
+            const eT = expenses.filter(e => e.date === today);
+            const rev = hT.reduce((s, i) => s + money(i.sale), 0), exp = eT.reduce((s, i) => s + money(i.amount), 0);
+            document.getElementById('today-sale').innerText = `৳${rev}`;
+            document.getElementById('stat-game').innerText = `৳${hT.filter(h => String(h.type || '').includes('Gaming')).reduce((s,i) => s + money(i.sale), 0)}`;
+            document.getElementById('stat-food').innerText = `৳${hT.filter(h => h.type === 'Food Sale').reduce((s,i) => s + money(i.sale), 0)}`;
+            document.getElementById('stat-active-players').innerText = Object.keys(activePlayers).length;
+            document.getElementById('today-expense').innerText = `৳${exp}`;
+            document.getElementById('net-profit').innerText = `৳${rev - exp}`;
+            renderDashboardActivePlayers();
+        }
+
+        function playerReportRows(playersOnlyActive = false) {
+            const activeIds = new Set(Object.keys(activePlayers));
+            return getPlayerList().filter(player => !playersOnlyActive || activeIds.has(player.id)).flatMap(player => {
+                const activeStatus = activeIds.has(player.id) ? 'Active' : 'Regular';
+                const activeInfo = activePlayers[player.id];
+                return asArray(player.sessions).map(session => ({
+                    player,
+                    session,
+                    activeStatus,
+                    weeklyPlayCount: activeInfo?.weeklyPlayCount || weeklyCountForDate(player, session.playDate)
+                }));
+            });
+        }
+
+        function renderReports() {
+            const revHist = visibleHistory().slice().reverse();
+            const gameData = revHist.filter(h => String(h.type || '').includes('Gaming'));
+            const foodData = revHist.filter(h => h.type === 'Food Sale');
+            const sumGame = gameData.reduce((s, i) => s + money(i.sale), 0);
+            const sumFood = foodData.reduce((s, i) => s + money(i.sale), 0);
+            const sumExp = expenses.reduce((s, i) => s + money(i.amount), 0);
+            const playerRows = playerReportRows();
+            const activeRows = getActivePlayerList();
+
+            document.getElementById('report-gaming').innerHTML = gameData.map(h => `<tr><td>${escapeHtml(h.time)}</td><td>${escapeHtml(h.type)} (${escapeHtml(h.details)})</td><td>৳${money(h.sale)}</td></tr>`).join('') + 
+                `<tr class="total-row"><td colspan="2">TOTAL GAMING REVENUE</td><td>৳${sumGame}</td></tr>`;
+
+            document.getElementById('report-food').innerHTML = foodData.map(h => `<tr><td>${escapeHtml(h.time)}</td><td>${escapeHtml(h.details)}</td><td>৳${money(h.sale)}</td></tr>`).join('') + 
+                `<tr class="total-row"><td colspan="2">TOTAL FOOD REVENUE</td><td>৳${sumFood}</td></tr>`;
+
+            document.getElementById('report-players').innerHTML = playerRows.map(row => `
+                <tr>
+                    <td>${escapeHtml(row.player.name)}</td>
+                    <td>${escapeHtml(row.session.phone || row.player.phone || '---')}</td>
+                    <td>${displayDate(row.session.playDate)}</td>
+                    <td>PC ${Number(row.session.pcStation) || '---'}</td>
+                    <td>${escapeHtml(row.session.startTime)}</td>
+                    <td>${escapeHtml(row.session.endTime)} / ${escapeHtml(row.session.durationText)}</td>
+                    <td>৳${money(row.session.amountPaid)}</td>
+                    <td>${row.activeStatus}</td>
+                </tr>
+            `).join('') || `<tr><td colspan="8">No player history found.</td></tr>`;
+
+            document.getElementById('report-active-players').innerHTML = activeRows.map(player => `
+                <tr>
+                    <td>${escapeHtml(player.name)}</td>
+                    <td>${escapeHtml(player.phone || '---')}</td>
+                    <td>${player.weeklyPlayCount}</td>
+                    <td>${displayDate(player.lastPlayed)}</td>
+                    <td>${escapeHtml(player.totalDurationText)}</td>
+                    <td>${player.activeStatus}</td>
+                </tr>
+            `).join('') || `<tr><td colspan="6">No active players available.</td></tr>`;
+
+            document.getElementById('report-expense').innerHTML = expenses.slice().reverse().map(e => `<tr><td>${escapeHtml(e.time)}</td><td>${escapeHtml(e.staff)}</td><td>${escapeHtml(e.name)}</td><td>৳${money(e.amount)}</td></tr>`).join('') + 
+                `<tr class="total-row" style="color:var(--accent)"><td colspan="3">TOTAL EXPENSES</td><td>৳${sumExp}</td></tr>`;
+        }
+
+        function exportExcel() {
+            const visible = visibleHistory();
+            const gaming = visible.filter(h => String(h.type || '').includes('Gaming')).map(h => ({ 'Time': h.time, 'PC/Customer': h.details, 'Amount': money(h.sale) }));
+            const food = visible.filter(h => h.type === 'Food Sale').map(h => ({ 'Time': h.time, 'Items': h.details, 'Amount': money(h.sale) }));
+            const playerRows = playerReportRows().map(row => ({
+                'Player Name': row.player.name,
+                'Phone': row.session.phone || row.player.phone || '',
+                'Date Played': displayDate(row.session.playDate),
+                'PC Station': row.session.pcStation ? `PC ${row.session.pcStation}` : '---',
+                'Start Time': row.session.startTime,
+                'End Time': row.session.endTime,
+                'Duration': row.session.durationText,
+                'Amount Paid': money(row.session.amountPaid),
+                'Active Status': row.activeStatus
+            }));
+            const activeRows = playerReportRows(true).map(row => ({
+                'Player Name': row.player.name,
+                'Phone': row.session.phone || row.player.phone || '',
+                'Weekly Play Count': row.weeklyPlayCount,
+                'Date Played': displayDate(row.session.playDate),
+                'PC Station': row.session.pcStation ? `PC ${row.session.pcStation}` : '---',
+                'Start Time': row.session.startTime,
+                'End Time': row.session.endTime,
+                'Duration': row.session.durationText,
+                'Amount Paid': money(row.session.amountPaid),
+                'Active Status': row.activeStatus
+            }));
+            const exps = expenses.map(e => ({ 'Time': e.time, 'Ref': e.staff, 'Description': e.name, 'Amount': money(e.amount) }));
+
+            gaming.push({ 'Time': '---', 'PC/Customer': 'TOTAL REVENUE', 'Amount': gaming.reduce((s, i) => s + i.Amount, 0) });
+            food.push({ 'Time': '---', 'Items': 'TOTAL REVENUE', 'Amount': food.reduce((s, i) => s + i.Amount, 0) });
+            exps.push({ 'Time': '---', 'Ref': '---', 'Description': 'TOTAL EXPENSE', 'Amount': exps.reduce((s, i) => s + i.Amount, 0) });
+
+            const wb = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(gaming), "Gaming");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(food), "Food Cart");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(playerRows), "Players Data");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(activeRows), "Active Players");
+            XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(exps), "Expenses");
+            XLSX.writeFile(wb, "BB_Final_Report.xlsx");
+        }
+
+        function clearHistory() { 
+            if(confirm("Erase normal sales, sessions, and expenses? Players Data and Active Players will be saved.")) { 
+                Object.keys(activeIntervals).forEach(id => clearInterval(activeIntervals[id]));
+                Object.keys(alarmIntervals).forEach(id => clearInterval(alarmIntervals[id]));
+                history = []; 
+                expenses = []; 
+                pcData = {};
+                cart = [];
+                activeIntervals = {};
+                alarmIntervals = {};
+                syncToCloud(); 
+                renderAll();
+            } 
+        }
+        init();
+    </script>
+</body>
+</html>
